@@ -1,4 +1,3 @@
-
 import pytest
 
 from system_monitor.alerts import (
