@@ -20,4 +20,16 @@ system-monitor-web = "system_monitor.server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["src.system_monitor*"]
+include = ["system_monitor*"]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "httpx",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v"

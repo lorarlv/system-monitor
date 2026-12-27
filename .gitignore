@@ -44,3 +44,10 @@ hardware-helper/**/obj/
 
 # Published hardware helper runtime
 vendor/HardwareHelper/
+
+# Testing and coverage
+.pytests_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
