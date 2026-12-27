@@ -1,5 +1,6 @@
 import sqlite3
 from pathlib import Path
+from contextlib import closing
 from datetime import datetime, timedelta
 
 from .monitor import SystemMetrics
@@ -10,7 +11,7 @@ DB_FILE = DATA_DIR / "metrics.db"
 def init_storage() -> None:
     DATA_DIR.mkdir(exist_ok=True)
 
-    with sqlite3.connect(DB_FILE) as connection:
+    with closing(sqlite3.connect(DB_FILE)) as connection, connection:
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS metrics (
@@ -38,7 +39,7 @@ def init_storage() -> None:
         )
 
 def save_metrics(metrics: SystemMetrics) -> None:
-    with sqlite3.connect(DB_FILE) as connection:
+    with closing(sqlite3.connect(DB_FILE)) as connection, connection:
         connection.execute(
             """
             INSERT INTO metrics (
@@ -74,7 +75,7 @@ def save_metrics(metrics: SystemMetrics) -> None:
 def trim_history(hours: int = 24) -> None:
     cutoff = datetime.now() - timedelta(hours=hours)
 
-    with sqlite3.connect(DB_FILE) as connection:
+    with closing(sqlite3.connect(DB_FILE)) as connection, connection:
         connection.execute(
             """
             DELETE FROM metrics
@@ -84,7 +85,7 @@ def trim_history(hours: int = 24) -> None:
         )
 
 def get_history_summary() -> dict[str, float]:
-    with sqlite3.connect(DB_FILE) as connection:
+    with closing(sqlite3.connect(DB_FILE)) as connection, connection:
         row = connection.execute(
             """
             SELECT
@@ -114,7 +115,7 @@ def get_history_summary() -> dict[str, float]:
 def get_metrics_since(minutes: int = 5) -> list[SystemMetrics]:
     cutoff = datetime.now() - timedelta(minutes=minutes)
 
-    with sqlite3.connect(DB_FILE) as connection:
+    with closing(sqlite3.connect(DB_FILE)) as connection, connection:
         rows = connection.execute(
             """
             SELECT
@@ -166,7 +167,7 @@ def get_metrics_since(minutes: int = 5) -> list[SystemMetrics]:
     ]
 
 def get_recent_metrics(limit: int = 5) -> list[SystemMetrics]:
-    with sqlite3.connect(DB_FILE) as connection:
+    with closing(sqlite3.connect(DB_FILE)) as connection, connection:
         rows = connection.execute(
             """
             SELECT timestamp, cpu, cpu_temperature, memory, disk, gpu_usage, gpu_temperature, gpu_memory_used, gpu_memory_total, download_rate, upload_rate
