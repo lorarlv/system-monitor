@@ -1,9 +1,14 @@
+from fastapi.testclient import TestClient
+
+from starlette.datastructures import State
+
 from datetime import datetime
 
 import pytest
 
-from system_monitor import storage
+from system_monitor import storage, api
 from system_monitor.monitor import SystemMetrics
+from system_monitor.alerts import AlertState, AlertStatus
 
 
 @pytest.fixture
@@ -41,3 +46,42 @@ def make_metrics():
         return SystemMetrics(**values)
 
     return _make_metrics
+
+
+@pytest.fixture
+def client(temp_db, monkeypatch):
+    monkeypatch.setattr(api, "latest_metrics", None)
+
+    monkeypatch.setattr(
+        api,
+        "latest_alerts",
+        AlertStatus(
+            cpu=False,
+            temperature=False,
+            ram=False,
+            disk=False,
+        ),
+    )
+
+    monkeypatch.setattr(api, "cpu_alert", AlertState())
+    monkeypatch.setattr(api, "temperature_alert", AlertState())
+    monkeypatch.setattr(api, "ram_alert", AlertState())
+    monkeypatch.setattr(api, "disk_alert", AlertState())
+
+    monkeypatch.setattr(api.app, "state", State())
+
+    def unexpected_sampling():
+        pytest.fail("Unexpected live hardware sampling")
+
+    monkeypatch.setattr(
+        api,
+        "get_system_metrics",
+        unexpected_sampling,
+    )
+
+    test_client = TestClient(api.app)
+
+    try:
+        yield test_client
+    finally:
+        test_client.close()
