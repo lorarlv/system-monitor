@@ -1,4 +1,7 @@
 # System monitor
+
+[![Tests](https://github.com/lorarlv/system-monitor/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/lorarlv/system-monitor/actions/workflows/tests.yml)
+
 A modular system monitoring application built with Python to practice backend and frontend development, software design, and system programming.
 
 ## Overview
@@ -80,6 +83,36 @@ Some sensors may require running the application as administrator.
 ### Tools
 - Git
 - GitHub
+- pytest
+- GitHub Actions
+
+---
+
+## Testing
+
+The project includes 47 automated tests covering alert logic, SQLite storage and FastAPI endpoints.
+
+GitHub Actions runs the test suite automatically on every push and pull request using Python 3.13 and 3.14 on Windows.
+
+### Running tests locally
+
+Install development dependencies:
+
+```bash
+python -m pip install -e ".[dev]"
+```
+
+Run the tests:
+
+```bash
+python -m pytest
+```
+
+Run tests with coverage:
+
+```bash
+python -m pytest --cov=system_monitor --cov-branch --cov-report=term-missing
+```
 
 ---
 
@@ -91,4 +124,3 @@ Things I may add:
 - Linux support
 - configurable alert thresholds
 - exporting metrics to CSV/JSON
-- automated testing with CI
