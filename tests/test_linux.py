@@ -274,6 +274,52 @@ def test_fallback_to_amd_gpu(monkeypatch):
     amd.assert_called_once_with()
 
 
+def test_fallback_to_intel_gpu(monkeypatch):
+    unavailable = (None, None, None, None)
+    intel_metrics = (None, 48.0, None, None)
+
+    monkeypatch.setattr(
+        linux,
+        "get_nvidia_metrics",
+        Mock(return_value=unavailable),
+    )
+    monkeypatch.setattr(
+        linux,
+        "get_amd_metrics",
+        Mock(return_value=unavailable),
+    )
+
+    intel = Mock(return_value=intel_metrics)
+    monkeypatch.setattr(linux, "get_intel_metrics", intel)
+
+    assert linux.get_gpu_metrics([]) == intel_metrics
+
+    intel.assert_called_once_with()
+
+
+def test_prefer_amd_over_intel(monkeypatch):
+    amd_metrics = (35.0, 55.0, 1024.0, 4096.0)
+
+    monkeypatch.setattr(
+        linux,
+        "get_nvidia_metrics",
+        Mock(return_value=(None, None, None, None)),
+    )
+    monkeypatch.setattr(
+        linux,
+        "get_amd_metrics",
+        Mock(return_value=amd_metrics),
+    )
+
+    intel = Mock()
+
+    monkeypatch.setattr(linux, "get_intel_metrics", intel)
+
+    assert linux.get_gpu_metrics([]) == amd_metrics
+
+    intel.assert_not_called()
+
+
 def test_no_supported_gpu(monkeypatch):
     unavailable = (None, None, None, None)
 
@@ -285,6 +331,11 @@ def test_no_supported_gpu(monkeypatch):
     monkeypatch.setattr(
         linux,
         "get_amd_metrics",
+        Mock(return_value=unavailable),
+    )
+    monkeypatch.setattr(
+        linux,
+        "get_intel_metrics",
         Mock(return_value=unavailable),
     )
 
