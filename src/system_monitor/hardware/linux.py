@@ -3,6 +3,7 @@ from typing import Any
 import psutil
 
 from .nvidia import get_nvidia_metrics
+from .amd import get_amd_metrics
 
 
 CPU_SENSOR_DRIVERS = {
@@ -97,4 +98,9 @@ def get_gpu_metrics(
     float | None,
     float | None,
 ]:
-    return get_nvidia_metrics()
+    nvidia_metrics = get_nvidia_metrics()
+
+    if any(value is not None for value in nvidia_metrics):
+        return nvidia_metrics
+    
+    return get_amd_metrics()
