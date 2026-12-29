@@ -1,13 +1,12 @@
 import atexit
 import json
-import shutil
 import subprocess
 import sys
 import threading
-from pathlib import Path
 from typing import Any
 
-from .paths import resource_path
+from ..paths import resource_path
+from .nvidia import get_nvidia_metrics
 
 HELPER_PATH = resource_path(
     "vendor",
@@ -79,7 +78,11 @@ def _stop_helper() -> None:
 
 def _read_sensors() -> list[dict[str, Any]]:
     with _helper_lock:
-        process = _start_helper()
+        try:
+            process = _start_helper()
+
+        except OSError:
+            return []
 
         if (
             process.stdin is None
@@ -198,126 +201,6 @@ def print_gpu_sensors() -> None:
             f"{sensor.get('name')} | "
             f"{sensor.get('type')} | "
             f"Value={sensor.get('value')}"
-        )
-
-def _find_nvidia_smi() -> str | None:
-    path = shutil.which("nvidia-smi")
-
-    if path is not None:
-        return path
-
-    common_paths = [
-        Path(
-            r"C:\Program Files\NVIDIA Corporation"
-            r"\NVSMI\nvidia-smi.exe"
-        ),
-        Path(
-            r"C:\Windows\System32\nvidia-smi.exe"
-        ),
-    ]
-
-    for candidate in common_paths:
-        if candidate.exists():
-            return str(candidate)
-
-    return None
-
-def get_nvidia_metrics() -> tuple[
-    float | None,
-    float | None,
-    float | None,
-    float | None,
-]:
-    nvidia_smi = _find_nvidia_smi()
-
-    if nvidia_smi is None:
-        return (
-            None,
-            None,
-            None,
-            None,
-        )
-
-    creation_flags = 0
-
-    if sys.platform == "win32":
-        creation_flags = subprocess.CREATE_NO_WINDOW
-
-    try:
-        result = subprocess.run(
-            [
-                nvidia_smi,
-                "--query-gpu="
-                "utilization.gpu,"
-                "temperature.gpu,"
-                "memory.used,"
-                "memory.total",
-                "--format=csv,noheader,nounits",
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=3,
-            creationflags=creation_flags,
-        )
-
-    except (
-        FileNotFoundError,
-        subprocess.CalledProcessError,
-        subprocess.TimeoutExpired,
-    ):
-        return (
-            None,
-            None,
-            None,
-            None,
-        )
-
-    lines = result.stdout.strip().splitlines()
-
-    if not lines:
-        return (
-            None,
-            None,
-            None,
-            None,
-        )
-
-    try:
-        values = [
-            value.strip()
-            for value in lines[0].split(",")
-        ]
-
-        if len(values) < 4:
-            return (
-                None,
-                None,
-                None,
-                None,
-            )
-
-        gpu_usage = float(values[0])
-        gpu_temperature = float(values[1])
-        gpu_memory_used = float(values[2])
-        gpu_memory_total = float(values[3])
-
-        return (
-            gpu_usage,
-            gpu_temperature,
-            gpu_memory_used,
-            gpu_memory_total,
-        )
-
-    except (
-        ValueError,
-        IndexError,
-    ):
-        return (
-            None,
-            None,
-            None,
-            None,
         )
 
 def get_gpu_metrics(

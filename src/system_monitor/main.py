@@ -5,7 +5,7 @@ from rich.live import Live
 
 from .alerts import AlertState, AlertStatus, update_alert
 from .display import create_metrics_table
-from .monitor import get_system_metrics
+from .monitor import (get_system_metrics, update_hardware_metrics)
 from .storage import get_history_summary, get_recent_metrics, init_storage, save_metrics, trim_history
 
 def run_monitor(interval: float) -> None:
@@ -19,6 +19,8 @@ def run_monitor(interval: float) -> None:
 
     with Live(refresh_per_second=4) as live:
         while True:
+            update_hardware_metrics()
+            
             metrics = get_system_metrics()
             save_metrics(metrics)
             summary = get_history_summary()

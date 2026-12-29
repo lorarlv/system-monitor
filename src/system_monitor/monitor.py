@@ -1,3 +1,4 @@
+import os
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -30,7 +31,12 @@ def get_memory_usage() -> float:
     return psutil.virtual_memory().percent
 
 def get_disk_usage() -> float:
-    return psutil.disk_usage("C:\\").percent
+    if os.name == "nt":
+        root = os.environ.get("SystemDrive", "C:") + "\\"
+    else:
+        root = "/"
+    
+    return psutil.disk_usage(root).percent
 
 def get_network_usage() -> tuple[float, float]:
     global _last_net, _last_net_time
