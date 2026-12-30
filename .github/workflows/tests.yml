@@ -10,12 +10,13 @@ permissions:
 
 jobs:
   tests:
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
 
     strategy:
       fail-fast: false
       matrix:
+        os: [windows-latest, ubuntu-latest]
         python-version: ["3.13", "3.14"]
 
     steps:
@@ -37,8 +38,6 @@ jobs:
       - name: Run tests with coverage
         run: >
           python -m pytest
-          --cov=system_monitor.alerts
-          --cov=system_monitor.storage
-          --cov=system_monitor.api
+          --cov=system_monitor
           --cov-branch
           --cov-report=term-missing
