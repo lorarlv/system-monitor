@@ -1,4 +1,7 @@
+import json
+import subprocess
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -37,6 +40,15 @@ def populated_gpu(intel_device):
     write_sensor(hwmon / "temp1_input", "48500")
 
     return intel_device
+
+
+@pytest.fixture(autouse=True)
+def disable_external_gpu_tool(monkeypatch):
+    monkeypatch.setattr(
+        intel.shutil,
+        "which",
+        lambda _: None,
+    )
 
 
 # device detection
@@ -223,4 +235,217 @@ def test_permission_denied(populated_gpu, monkeypatch):
 
     assert intel.get_intel_metrics() == (
         None, None, None, None
+    )
+
+
+@pytest.mark.parametrize(
+    "engines, expected",
+    [
+        (
+            {
+                "Render/3D": {"busy": 65.0},
+                "Video": {"busy": 20.0},
+            },
+            65.0,
+        ),
+        (
+            {"Render/3D": {"busy": 0}},
+            0.0,
+        ),
+        (
+            {"Render/3D": {"busy": 100}},
+            100.0,
+        ),
+        (
+            {"Render/3D": {"busy": 45.5}},
+            45.5,
+        ),
+        (
+            {
+                "Render/3D": {"busy": 30},
+                "Video": {"busy": 70},
+            },
+            70.0,
+        ),
+        (
+            {
+                "Render/3D": {"busy": 40},
+                "Video": {"busy": None},
+            },
+            40.0,
+        ),
+        ({}, None),
+        ({"Render/3D": {}}, None),
+        ({"Render/3D": {"busy": "50"}}, None),
+        ({"Render/3D": {"busy": True}}, None),
+        ({"Render/3D": {"busy": -10}}, None),
+        ({"Render/3D": {"busy": 110}}, None),
+        ({"Render/3D": None}, None),
+    ],
+)
+def test_parse_gpu_usage(engines, expected):
+    output = json.dumps([
+        {"engines": engines}
+    ])
+
+    assert intel._parse_gpu_usage(output) == expected
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        "",
+        "invalid JSON",
+        "[",
+        "{}",
+        "null",
+        "[]",
+        "[null]",
+        "[{}]",
+        '[{"engines": null}]',
+        '[{"engines": []}]',
+    ],
+)
+def test_parse_invalid_gpu_output(output):
+    assert intel._parse_gpu_usage(output) is None
+
+
+def test_parse_uses_latest_sample():
+    output = json.dumps([
+        {
+            "engines": {
+                "Render/3D": {"busy": 10}
+            }
+        },
+        {
+            "engines": {
+                "Render/3D": {"busy": 75}
+            }
+        },
+    ])
+
+    assert intel._parse_gpu_usage(output) == 75.0
+
+
+def test_gpu_tool_unavailable(intel_device, monkeypatch):
+    run = Mock()
+
+    monkeypatch.setattr(intel.subprocess, "run", run)
+
+    assert intel._get_gpu_usage(intel_device) is None
+
+    run.assert_not_called()
+
+
+def test_gpu_tool_success(intel_device, monkeypatch):
+    executable = "/usr/bin/intel_gpu_top"
+
+    monkeypatch.setattr(
+        intel.shutil,
+        "which",
+        lambda _: executable,
+    )
+
+    output = json.dumps([
+        {
+            "engines": {
+                "Render/3D": {"busy": 55.0}
+            }
+        }
+    ])
+
+    run = Mock(
+        return_value=subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout=output,
+            stderr="",
+        )
+    )
+
+    monkeypatch.setattr(intel.subprocess, "run", run)
+
+    assert intel._get_gpu_usage(intel_device) == 55.0
+
+    run.assert_called_once_with(
+        [
+            executable,
+            "-J",
+            "-s",
+            str(intel.GPU_SAMPLE_INTERVAL_MS),
+            "-n",
+            "2",
+            "-o",
+            "-",
+            "-d",
+            f"sys:{intel_device.resolve()}",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=3,
+    )
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        FileNotFoundError(),
+        PermissionError(),
+        OSError(),
+        subprocess.CalledProcessError(
+            1, "intel_gpu_top"
+        ),
+        subprocess.TimeoutExpired(
+            "intel_gpu_top", 3
+        ),
+    ],
+)
+def test_gpu_tool_failure(
+    intel_device,
+    monkeypatch,
+    error,
+):
+    monkeypatch.setattr(
+        intel.shutil,
+        "which",
+        lambda _: "/usr/bin/intel_gpu_top",
+    )
+
+    monkeypatch.setattr(
+        intel.subprocess,
+        "run",
+        Mock(side_effect=error),
+    )
+
+    assert intel._get_gpu_usage(intel_device) is None
+
+
+def test_complete_intel_metrics(
+    populated_gpu,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        intel,
+        "_get_gpu_usage",
+        Mock(return_value=65.0),
+    )
+
+    assert intel.get_intel_metrics() == (
+        65.0, 48.5, None, None
+    )
+
+
+def test_usage_without_temperature(
+    intel_device,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        intel,
+        "_get_gpu_usage",
+        Mock(return_value=35.0),
+    )
+
+    assert intel.get_intel_metrics() == (
+        35.0, None, None, None
     )
