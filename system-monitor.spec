@@ -1,29 +1,32 @@
+import sys
 from pathlib import Path
 
 project_root = Path(SPECPATH)
-
 frontend_dist = project_root / "frontend" / "dist"
-hardware_dir = project_root / "vendor" / "LibreHardwareMonitor"
 helper_dir = project_root / "vendor" / "HardwareHelper"
 
-datas = [
-    (
-        str(frontend_dist),
-        "frontend/dist",
-    ),
-    (
-        str(hardware_dir),
-        "vendor/LibreHardwareMonitor",
-    ),
-    (
-        str(helper_dir),
-        "vendor/HardwareHelper",
-    ),
-]
+is_windows = sys.platform == "win32"
+
+if not (frontend_dist / "index.html").is_file():
+    raise FileNotFoundError(
+        "Frontend build not found. Run npm run build "
+        "inside the frontend directory first."
+    )
+
+datas = [(str(frontend_dist), "frontend/dist")]
+
+if is_windows:
+    if not (helper_dir / "HardwareHelper.exe").is_file():
+        raise FileNotFoundError(
+            "Windows hardware helper not found. "
+            "Publish the hardware helper before packaging."
+        )
+
+    datas.append((str(helper_dir), "vendor/HardwareHelper"))
 
 a = Analysis(
-    ["build_entry.py"],
-    pathex=["src"],
+    [str(project_root / "build_entry.py")],
+    pathex=[str(project_root / "src")],
     binaries=[],
     datas=datas,
     hiddenimports=[],
@@ -46,8 +49,8 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
-    console=False,
+    upx=is_windows,
+    console=not is_windows,
 )
 
 coll = COLLECT(
@@ -55,7 +58,7 @@ coll = COLLECT(
     a.binaries,
     a.datas,
     strip=False,
-    upx=True,
+    upx=is_windows,
     upx_exclude=[],
     name="SystemMonitor",
 )
