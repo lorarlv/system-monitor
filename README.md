@@ -114,13 +114,7 @@ Run tests with coverage:
 python -m pytest --cov=system_monitor --cov-branch --cov-report=term-missing
 ```
 
----
+## Development
 
-## Roadmap
-Main monitoring features are now in place, so future work will mostly focus on improving the project without adding more metrics.
-
-Things I may add:
-- Docker support
-- Linux support
-- configurable alert thresholds
-- exporting metrics to CSV/JSON
+- [Roadmap](docs/ROADMAP.md)
+- [Technical Debt and Known Limitations](docs/TECHNICAL_DEBT.md)
