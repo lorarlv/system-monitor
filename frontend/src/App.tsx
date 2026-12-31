@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import "./App.css";
 
@@ -90,6 +90,8 @@ function App() {
     setIsShuttingDown,
   ] = useState(false);
 
+  const clientId = useRef<string | null>(null);
+
   function shutdownMonitor() {
     setIsShuttingDown(true);
 
@@ -100,6 +102,93 @@ function App() {
       // the server is shutting down.
     });
   }
+
+  useEffect(() => {
+    if (isShuttingDown) {
+      return;
+    }
+
+    if (clientId.current === null) {
+      clientId.current = crypto.randomUUID();
+    }
+
+    const id = clientId.current;
+
+    const payload = JSON.stringify({
+      client_id: id,
+    });
+
+    function sendHeartbeat() {
+      fetch("/dashboard/heartbeat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: payload,
+      }).catch(() => {
+        // The monitor may have stopped.
+      });
+    }
+
+    function sendDisconnect() {
+      const data = new Blob(
+        [payload],
+        { type: "application/json" }
+      );
+
+      navigator.sendBeacon(
+        "/dashboard/disconnect",
+        data
+      );
+    }
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === "visible") {
+        sendHeartbeat();
+      }
+    }
+
+    sendHeartbeat();
+
+    const intervalId = window.setInterval(
+      sendHeartbeat,
+      5000
+    );
+
+    window.addEventListener(
+      "pagehide",
+      sendDisconnect
+    );
+
+    window.addEventListener(
+      "pageshow",
+      sendHeartbeat
+    );
+
+    document.addEventListener(
+      "visibilitychange",
+      handleVisibilityChange
+    );
+
+    return () => {
+      window.clearInterval(intervalId);
+
+      window.removeEventListener(
+        "pagehide",
+        sendDisconnect
+      );
+
+      window.removeEventListener(
+        "pageshow",
+        sendHeartbeat
+      );
+
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibilityChange
+      );
+    };
+  }, [isShuttingDown]);
 
   useEffect(() => {
     if (isShuttingDown) {

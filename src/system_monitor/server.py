@@ -32,6 +32,8 @@ def main() -> None:
         True,
     )
 
+    app.state.auto_shutdown_enabled = True
+
     server.run()
 
 if __name__ == "__main__":

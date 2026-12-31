@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .alerts import AlertState, AlertStatus, update_alert
+from .lifecycle import DashboardLifecycle
 from .monitor import SystemMetrics, get_system_metrics, update_hardware_metrics
 from .paths import resource_path
 from .storage import (
@@ -44,6 +45,9 @@ class AlertsResponse(BaseModel):
     temperature: bool
     ram: bool
     disk: bool
+
+class DashboardClientRequest(BaseModel):
+    client_id: str
 
 def metrics_to_response(metrics: SystemMetrics) -> MetricsResponse:
     return MetricsResponse(
@@ -134,30 +138,62 @@ async def sample_hardware() -> None:
 
         await asyncio.sleep(1)
 
+async def watch_dashboard(app: FastAPI) -> None:
+    lifecycle = app.state.dashboard_lifecycle
+    loop = asyncio.get_running_loop()
+
+    while True:
+        if lifecycle.should_shutdown(loop.time()):
+            shutdown_callback = getattr(
+                app.state,
+                "shutdown_callback",
+                None,
+            )
+
+            if shutdown_callback is not None:
+                shutdown_callback()
+
+            return
+
+        await asyncio.sleep(1)
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_storage()
     trim_history()
 
-    sampler_task = asyncio.create_task(sample_metrics())
+    tasks = [
+        asyncio.create_task(sample_metrics()),
+        asyncio.create_task(sample_hardware()),
+    ]
 
-    hardware_task = asyncio.create_task(sample_hardware())
+    auto_shutdown_enabled = getattr(
+        app.state,
+        "auto_shutdown_enabled",
+        False,
+    )
+
+    if auto_shutdown_enabled:
+        app.state.dashboard_lifecycle = (
+            DashboardLifecycle(
+                started_at=asyncio.get_running_loop().time()
+            )
+        )
+
+        tasks.append(
+            asyncio.create_task(watch_dashboard(app))
+        )
 
     try:
         yield
     finally:
-        sampler_task.cancel()
-        hardware_task.cancel()
+        for task in tasks:
+            task.cancel()
 
-        try:
-            await sampler_task
-        except asyncio.CancelledError:
-            pass
-
-        try:
-            await hardware_task
-        except asyncio.CancelledError:
-            pass
+        await asyncio.gather(
+            *tasks,
+            return_exceptions=True,
+        )
 
 app = FastAPI(
     title="System Monitor API",
@@ -251,6 +287,45 @@ def shutdown(request: Request) -> dict[str, str]:
         shutdown_callback()
 
     return {"status": "shutting down"}
+
+@app.post("/dashboard/heartbeat")
+async def dashboard_heartbeat(
+    client: DashboardClientRequest,
+    request: Request,
+) -> dict[str, str]:
+    lifecycle = getattr(
+        request.app.state,
+        "dashboard_lifecycle",
+        None,
+    )
+
+    if lifecycle is not None:
+        lifecycle.heartbeat(
+            client.client_id,
+            asyncio.get_running_loop().time(),
+        )
+
+    return {"status": "ok"}
+
+
+@app.post("/dashboard/disconnect")
+async def dashboard_disconnect(
+    client: DashboardClientRequest,
+    request: Request,
+) -> dict[str, str]:
+    lifecycle = getattr(
+        request.app.state,
+        "dashboard_lifecycle",
+        None,
+    )
+
+    if lifecycle is not None:
+        lifecycle.disconnect(
+            client.client_id,
+            asyncio.get_running_loop().time(),
+        )
+
+    return {"status": "ok"}
 
 @app.get("/{full_path:path}")
 def serve_frontend(full_path: str):
